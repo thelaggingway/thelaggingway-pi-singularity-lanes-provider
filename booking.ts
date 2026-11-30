@@ -231,6 +231,7 @@ async function book(token: string, ctx: CommandCtx, args: string[]) {
   const lines = result.data.reservations.map((r) => `${r.reservation_id}  ${when(r.starts_at)} → ${when(r.ends_at)}  ${r.lanes} lane(s)  ${usd(r.total_usd)}`);
   lines.push(`Charged ${usd(result.data.total_usd)}${result.data.replayed ? " (replayed: this booking already existed)" : ""}`);
   ctx.ui.notify(lines.join("\n"), "info");
+  await laneTimer.refresh();
 }
 
 async function cancel(token: string, ctx: CommandCtx, id?: string) {
@@ -240,6 +241,7 @@ async function cancel(token: string, ctx: CommandCtx, id?: string) {
   const res = await call<{ reservation_id: string; cancelled_at: string; refunded_usd: string }>(token, "DELETE", `/reservations/${encodeURIComponent(id)}`);
   if (!res.ok) return ctx.ui.notify(`Cancel failed: ${res.error}`, "error");
   ctx.ui.notify(`Cancelled ${res.data.reservation_id}, refunded ${usd(res.data.refunded_usd)}.`, "info");
+  await laneTimer.refresh();
 }
 
 export async function lanesCommand(args: string, ctx: CommandCtx): Promise<void> {
@@ -255,3 +257,112 @@ export async function lanesCommand(args: string, ctx: CommandCtx): Promise<void>
     default: return ctx.ui.notify(USAGE, "info");
   }
 }
+
+// ─── Footer countdown ──────────────────────────────────────────────────────────
+//
+// Shows how long the current lane reservation has left in pi's footer, or when
+// the next one starts. Back-to-back reservations count as one block.
+
+const WARN_MS = 5 * 60_000;
+const TICK_MS = 15_000;
+const REFRESH_MS = 5 * 60_000;
+const SHOW_NEXT_WITHIN_MS = 24 * 3600_000;
+const STATUS_KEY = "singularity-lanes";
+
+const clock = (d: Date) => d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+
+function span(ms: number): string {
+  const totalMin = Math.max(0, Math.floor(ms / 60_000));
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
+  return h > 0 ? `${h}h ${m}m` : `${m}m`;
+}
+
+/** The reservation block covering `now` (chaining back-to-back hours), or the next upcoming start. */
+export function laneWindow(reservations: Reservation[], now: number): { activeUntil?: number; nextStart?: number } {
+  const live = reservations
+    .filter((r) => !r.cancelled_at)
+    .map((r) => ({ start: Date.parse(r.starts_at), end: Date.parse(r.ends_at) }))
+    .filter((r) => r.end > now)
+    .sort((a, b) => a.start - b.start);
+  const current = live.find((r) => r.start <= now);
+  if (!current) return { nextStart: live[0]?.start };
+  let until = current.end;
+  for (const r of live) if (r.start <= until && r.end > until) until = r.end;
+  return { activeUntil: until };
+}
+
+/** Footer text for a lane window, e.g. "Lane 42:10 left (until 20:04)". */
+export function laneStatusText(w: { activeUntil?: number; nextStart?: number }, now: number): string | undefined {
+  if (w.activeUntil) {
+    const left = w.activeUntil - now;
+    const mmss = `${Math.floor(left / 60_000)}:${String(Math.floor((left % 60_000) / 1000)).padStart(2, "0")}`;
+    return `${left <= WARN_MS ? "⚠ " : ""}Lane ${mmss} left (until ${clock(new Date(w.activeUntil))})`;
+  }
+  if (w.nextStart && w.nextStart - now <= SHOW_NEXT_WITHIN_MS) {
+    return `Next lane ${clock(new Date(w.nextStart))} (in ${span(w.nextStart - now)})`;
+  }
+  return undefined;
+}
+
+interface TimerUI {
+  setStatus(key: string, text: string | undefined): void;
+  notify(message: string, type?: "info" | "warning" | "error"): void;
+}
+
+class LaneTimer {
+  private ui: TimerUI | undefined;
+  private reservations: Reservation[] = [];
+  private tickHandle: ReturnType<typeof setInterval> | undefined;
+  private refreshHandle: ReturnType<typeof setInterval> | undefined;
+  private warnedFor: number | undefined;
+  private endedFor: number | undefined;
+  private lastUntil: number | undefined;
+
+  start(ui: TimerUI) {
+    this.stop();
+    if (!process.env[TOKEN_ENV]) return;
+    this.ui = ui;
+    this.tickHandle = setInterval(() => this.tick(), TICK_MS);
+    this.refreshHandle = setInterval(() => void this.refresh(), REFRESH_MS);
+    // Never keep pi alive just for the timer.
+    (this.tickHandle as any).unref?.();
+    (this.refreshHandle as any).unref?.();
+    void this.refresh();
+  }
+
+  stop() {
+    if (this.tickHandle) clearInterval(this.tickHandle);
+    if (this.refreshHandle) clearInterval(this.refreshHandle);
+    this.tickHandle = this.refreshHandle = undefined;
+    this.ui?.setStatus(STATUS_KEY, undefined);
+    this.ui = undefined;
+  }
+
+  async refresh() {
+    const token = process.env[TOKEN_ENV];
+    if (!this.ui || !token) return;
+    const res = await call<{ reservations: Reservation[] }>(token, "GET", "/reservations?status=upcoming");
+    // On an API error keep the last known reservations; the countdown stays right.
+    if (res.ok) this.reservations = res.data.reservations;
+    this.tick();
+  }
+
+  tick(now = Date.now()) {
+    if (!this.ui) return;
+    const w = laneWindow(this.reservations, now);
+    if (w.activeUntil) {
+      this.lastUntil = w.activeUntil;
+      if (w.activeUntil - now <= WARN_MS && this.warnedFor !== w.activeUntil) {
+        this.warnedFor = w.activeUntil;
+        this.ui.notify(`Your Singularity lane ends at ${clock(new Date(w.activeUntil))} (${span(w.activeUntil - now)} left).`, "warning");
+      }
+    } else if (this.lastUntil && this.lastUntil <= now && this.endedFor !== this.lastUntil) {
+      this.endedFor = this.lastUntil;
+      this.ui.notify("Your Singularity lane hour has ended; requests now return 403 until the next booking.", "info");
+    }
+    this.ui.setStatus(STATUS_KEY, laneStatusText(w, now));
+  }
+}
+
+export const laneTimer = new LaneTimer();

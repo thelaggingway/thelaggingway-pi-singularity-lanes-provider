@@ -41,6 +41,7 @@ export SINGULARITY_LANE_AGENT_TOKEN=sk-lane-...
 | `/lanes book now <hours> [lanes]` | Start immediately; each hour runs 60 minutes from the booking time. Not cancellable |
 | `/lanes cancel <reservation_id>` | Cancel an hour and get a refund, until one hour before it starts |
 
+- **Countdown in the footer:** while a reservation is running, pi's footer shows `Lane 42:10 left (until 20:04)`. Back-to-back hours count as one block, and a `start now` booking shows up as soon as it's made. You get a warning at 5 minutes left and a notice when the lane ends. With no lane running, the footer shows `Next lane 10:30 (in 3h 12m)` when one starts within 24 hours. It needs `SINGULARITY_LANE_AGENT_TOKEN`, checks your reservations every 5 minutes, and updates the display every 15 seconds.
 - **Times:** slots start on the hour in **UTC**. In India that's half past the hour, so book `2026-12-01T10:30`, not `10:00`. All times are shown in your time zone with UTC beside them.
 - **Confirmation:** every booking and cancellation asks first, showing hours, lanes and cost. Without an interactive UI nothing is booked.
 - **Limits:** the cost is checked against the token's daily cap and your balance before the dialog appears, and the request is refused if it doesn't fit.

@@ -26,7 +26,7 @@
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import modelsData from "./models.json" with { type: "json" };
-import { lanesCommand } from "./booking.ts";
+import { lanesCommand, laneTimer } from "./booking.ts";
 
 const PROVIDER_ID = "singularity-lanes";
 const BASE_URL = "https://api.singularityapi.tech/v1";
@@ -100,6 +100,8 @@ export default function (pi: ExtensionAPI) {
   register(curatedModels);
 
   pi.on("session_start", async (_event, ctx) => {
+    // Footer countdown for the current lane reservation (needs the booking token).
+    if (ctx.hasUI) laneTimer.start(ctx.ui);
     revalidateAbort?.abort();
     revalidateAbort = new AbortController();
     const signal = revalidateAbort.signal;
@@ -113,6 +115,7 @@ export default function (pi: ExtensionAPI) {
 
   pi.on("session_shutdown", () => {
     revalidateAbort?.abort();
+    laneTimer.stop();
   });
 
   // /lanes — check availability and book or cancel lanes (booking API, agent token).

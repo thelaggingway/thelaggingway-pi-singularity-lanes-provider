@@ -8,7 +8,7 @@ pi provider extension for Singularity Reserved Lanes (`https://api.singularityap
 |---|---|
 | `models.json` | Curated catalog, edited by hand. It is the source of truth for limits, input types, thinking levels and compat. |
 | `index.ts` | Registers the curated models, then on `session_start` adds models that `GET /v1/models` lists but `models.json` lacks. |
-| `booking.ts` | `/lanes` command: booking API client (`/me`, `/slots`, `/reservations`, book, cancel) with confirmation, cap/balance checks and idempotency keys. |
+| `booking.ts` | Footer countdown (`laneTimer`, started on `session_start` when pi has a UI) and the `/lanes` command: booking API client (`/me`, `/slots`, `/reservations`, book, cancel) with confirmation, cap/balance checks and idempotency keys. |
 | `tests/extension.test.ts` | Behavioural tests against a stubbed pi API and mocked fetch. |
 
 ## What needs a booked hour
@@ -42,3 +42,9 @@ Docs: https://app.singularityapi.tech/llms.txt and llms-full.txt (OpenAPI at `/a
   - allow **npm publish**; new publishers start as stage-only
 - **Timing:** a new trusted publisher expires unless its first publish succeeds within 2 days.
 - **`repository.url`** in `package.json` must keep matching this repo, or provenance fails.
+
+## Footer countdown
+
+`laneTimer` polls `GET /reservations?status=upcoming` every 5 minutes, and right after `/lanes book` or `/lanes cancel`. It re-renders `ctx.ui.setStatus("singularity-lanes", …)` every 15 seconds; its timers are `unref`'d so they never keep pi running.
+
+To see it without a booking, fake that response from a throwaway extension's `session_start` handler. pi replaces `globalThis.fetch` after startup, so a `NODE_OPTIONS --import` preload gets overwritten.

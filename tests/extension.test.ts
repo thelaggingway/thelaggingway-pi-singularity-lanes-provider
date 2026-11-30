@@ -241,3 +241,64 @@ test("/lanes book now reports the API's error code and message verbatim", async 
   expect(posts[0]).toMatchObject({ start: "now", hours: 1, lanes: 1 });
   expect(ctx.notes.at(-1)!.message).toBe("Booking failed: conflict: The lane is offline right now.");
 });
+
+// ─── Footer countdown ────────────────────────────────────────────────────────
+
+import { laneTimer, laneWindow, laneStatusText } from "../booking.ts";
+
+const rsv = (startMs: number, endMs: number, extra: Record<string, unknown> = {}) => ({
+  reservation_id: `rsv_${startMs}`,
+  starts_at: new Date(startMs).toISOString(),
+  ends_at: new Date(endMs).toISOString(),
+  lanes: 1,
+  total_usd: "0.2",
+  ...extra,
+});
+
+test("lane window chains back-to-back hours and skips cancelled or finished ones", () => {
+  const t0 = Date.UTC(2026, 11, 1, 5, 0);
+  const now = t0 + 10 * 60_000;
+  // A start-now hour (05:00:00–06:00:00) followed by two clock hours, then a gap, then a later hour.
+  const list = [rsv(t0 + 3 * H, t0 + 4 * H), rsv(t0 + H, t0 + 2 * H), rsv(t0, t0 + H), rsv(t0 + 2 * H - 60_000, t0 + 3 * H - 60_000), rsv(t0 - 2 * H, t0 - H)];
+  expect(laneWindow(list as any, now)).toEqual({ activeUntil: t0 + 3 * H - 60_000 });
+  expect(laneWindow([rsv(t0, t0 + H, { cancelled_at: "x" }), rsv(t0 + 3 * H, t0 + 4 * H)] as any, now)).toEqual({ nextStart: t0 + 3 * H });
+  expect(laneWindow([], now)).toEqual({ nextStart: undefined });
+});
+
+test("footer text counts down mm:ss, warns under 5 minutes, and shows the next lane within a day", () => {
+  const t0 = Date.UTC(2026, 11, 1, 5, 0);
+  expect(laneStatusText({ activeUntil: t0 + 42 * 60_000 + 10_000 }, t0)).toMatch(/^Lane 42:10 left \(until \d\d:\d\d\)$/);
+  expect(laneStatusText({ activeUntil: t0 + 4 * 60_000 + 5_000 }, t0)).toMatch(/^⚠ Lane 4:05 left/);
+  expect(laneStatusText({ activeUntil: t0 + 95 * 60_000 }, t0)).toMatch(/^Lane 95:00 left/);
+  expect(laneStatusText({ nextStart: t0 + 3 * H + 12 * 60_000 }, t0)).toMatch(/^Next lane \d\d:\d\d \(in 3h 12m\)$/);
+  expect(laneStatusText({ nextStart: t0 + 25 * H }, t0)).toBeUndefined();
+  expect(laneStatusText({}, t0)).toBeUndefined();
+});
+
+test("timer reads reservations, warns once at 5 minutes, announces the end, and clears on stop", async () => {
+  process.env.SINGULARITY_LANE_AGENT_TOKEN = "sk-lane-test";
+  const end = Date.now() + 30 * 60_000;
+  globalThis.fetch = (async (url: string) => {
+    expect(String(url)).toContain("/reservations?status=upcoming");
+    return new Response(JSON.stringify({ reservations: [rsv(end - H, end)] }), { status: 200 });
+  }) as any;
+  const statuses: (string | undefined)[] = [];
+  const notes: { m: string; t?: string }[] = [];
+  const ui = { setStatus: (_k: string, t: string | undefined) => statuses.push(t), notify: (m: string, t?: string) => notes.push({ m, t }) };
+  laneTimer.start(ui);
+  await laneTimer.refresh();
+  expect(statuses.at(-1)).toMatch(/^Lane (29:[0-5]\d|30:00) left/);
+
+  laneTimer.tick(end - 4 * 60_000);
+  laneTimer.tick(end - 3 * 60_000);
+  expect(notes.filter((n) => n.t === "warning")).toHaveLength(1);
+  expect(statuses.at(-1)).toBe(`⚠ Lane 3:00 left (until ${new Date(end).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })})`);
+
+  laneTimer.tick(end + 1000);
+  laneTimer.tick(end + 20_000);
+  expect(notes.filter((n) => n.m.includes("has ended"))).toHaveLength(1);
+  expect(statuses.at(-1)).toBeUndefined();
+
+  laneTimer.stop();
+  expect(statuses.at(-1)).toBeUndefined();
+});
