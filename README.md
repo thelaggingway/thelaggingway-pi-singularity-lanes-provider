@@ -84,6 +84,8 @@ bun test
 npx tsc --noEmit
 ```
 
+CI runs the same checks on every push and pull request. Releases are published to npm from **Actions → Publish**; the one-time setup is in [AGENTS.md](AGENTS.md#releases).
+
 ## License
 
 MIT

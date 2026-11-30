@@ -28,3 +28,17 @@ pi provider extension for Singularity Reserved Lanes (`https://api.singularityap
 ## Booking API
 
 Docs: https://app.singularityapi.tech/llms.txt and llms-full.txt (OpenAPI at `/api/v1/openapi.json`). It needs an agent token (`sk-lane-…`, `$SINGULARITY_LANE_AGENT_TOKEN`) and works without a booked hour. Never book in tests or live checks without the owner's say-so: mock `fetch` for POST/DELETE, as `tests/extension.test.ts` does. Slots start on the UTC hour, so local start times in half-hour zones such as IST end in :30.
+
+## Releases
+
+- **CI:** `.github/workflows/ci.yml` runs `bun test` and `tsc` on pushes to main and on PRs.
+- **Publish:** `.github/workflows/publish.yml` is manual only (**Actions → Publish → Run workflow**, with `patch`, `minor`, `major` or `skip`). It publishes through npm trusted publishing (OIDC), with no `NPM_TOKEN`.
+- **First release:** npm accepts a trusted publisher only for a package that already exists, so version 0.1.0 is published by hand: `npm login`, then `npm publish --access public` from a clean checkout of main.
+- **Trusted publisher setup**, on npmjs.com under package → Settings → Trusted Publisher:
+  - GitHub Actions
+  - user `thelaggingway`
+  - repository `thelaggingway-pi-singularity-lanes-provider`
+  - workflow `publish.yml`
+  - allow **npm publish**; new publishers start as stage-only
+- **Timing:** a new trusted publisher expires unless its first publish succeeds within 2 days.
+- **`repository.url`** in `package.json` must keep matching this repo, or provenance fails.
