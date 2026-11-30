@@ -24,6 +24,29 @@ This is a different product from the pay-per-token SingularityAPI. That one is s
 
 Requests only succeed during an hour you have booked. Outside it the gateway answers `403 No active lane reservation for this key`, and pi shows that message.
 
+## Booking lanes from pi: `/lanes`
+
+Booking uses the booking API (`https://app.singularityapi.tech/api/v1`, [docs](https://app.singularityapi.tech/llms-full.txt)) with an **agent token** (`sk-lane-…`). That's a third credential, separate from the inference key. Create one on the dashboard's API access page and set:
+
+```bash
+export SINGULARITY_LANE_AGENT_TOKEN=sk-lane-...
+```
+
+| Command | What it does |
+|---|---|
+| `/lanes status` | Balance, the token's daily cap and today's spend, max lanes per booking, scopes, upcoming reservations |
+| `/lanes slots [YYYY-MM-DD]` | Open hours with free lanes and price, for the next 24 h or that local day |
+| `/lanes reservations [all]` | Upcoming reservations, or all of them |
+| `/lanes book <YYYY-MM-DDTHH:MM> <hours> [lanes]` | Book 1–12 consecutive clock hours from a local start time |
+| `/lanes book now <hours> [lanes]` | Start immediately; each hour runs 60 minutes from the booking time. Not cancellable |
+| `/lanes cancel <reservation_id>` | Cancel an hour and get a refund, until one hour before it starts |
+
+- **Times:** slots start on the hour in **UTC**. In India that's half past the hour, so book `2026-12-01T10:30`, not `10:00`. All times are shown in your time zone with UTC beside them.
+- **Confirmation:** every booking and cancellation asks first, showing hours, lanes and cost. Without an interactive UI nothing is booked.
+- **Limits:** the cost is checked against the token's daily cap and your balance before the dialog appears, and the request is refused if it doesn't fit.
+- **No double bookings:** each booking sends one `idempotency_key`, and its single retry after a network error or server error reuses that key.
+- **Errors:** failures are shown with the API's `code` and `message` verbatim.
+
 ## Models
 
 | Model ID | Served as | Context | Input | Thinking levels |

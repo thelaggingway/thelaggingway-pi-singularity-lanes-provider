@@ -8,6 +8,7 @@ pi provider extension for Singularity Reserved Lanes (`https://api.singularityap
 |---|---|
 | `models.json` | Curated catalog, edited by hand. It is the source of truth for limits, input types, thinking levels and compat. |
 | `index.ts` | Registers the curated models, then on `session_start` adds models that `GET /v1/models` lists but `models.json` lacks. |
+| `booking.ts` | `/lanes` command: booking API client (`/me`, `/slots`, `/reservations`, book, cancel) with confirmation, cap/balance checks and idempotency keys. |
 | `tests/extension.test.ts` | Behavioural tests against a stubbed pi API and mocked fetch. |
 
 ## What needs a booked hour
@@ -23,3 +24,7 @@ pi provider extension for Singularity Reserved Lanes (`https://api.singularityap
 ## Checks
 
 `bun test` and `npx tsc --noEmit` must pass. For a live check during a booked hour, run: `pi --no-session -e ./index.ts --provider singularity-lanes --model deepseek-ai/DeepSeek-V4.1-Flash --thinking high -p "Is 391 prime?"`.
+
+## Booking API
+
+Docs: https://app.singularityapi.tech/llms.txt and llms-full.txt (OpenAPI at `/api/v1/openapi.json`). It needs an agent token (`sk-lane-…`, `$SINGULARITY_LANE_AGENT_TOKEN`) and works without a booked hour. Never book in tests or live checks without the owner's say-so: mock `fetch` for POST/DELETE, as `tests/extension.test.ts` does. Slots start on the UTC hour, so local start times in half-hour zones such as IST end in :30.

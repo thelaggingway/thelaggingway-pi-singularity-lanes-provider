@@ -27,6 +27,7 @@
   },
   "files": [
     "index.ts",
+    "booking.ts",
     "models.json",
     "LICENSE",
     "README.md"

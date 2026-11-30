@@ -26,6 +26,7 @@
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import modelsData from "./models.json" with { type: "json" };
+import { lanesCommand } from "./booking.ts";
 
 const PROVIDER_ID = "singularity-lanes";
 const BASE_URL = "https://api.singularityapi.tech/v1";
@@ -112,5 +113,15 @@ export default function (pi: ExtensionAPI) {
 
   pi.on("session_shutdown", () => {
     revalidateAbort?.abort();
+  });
+
+  // /lanes — check availability and book or cancel lanes (booking API, agent token).
+  pi.registerCommand("lanes", {
+    description: "Singularity lanes: /lanes status | slots [YYYY-MM-DD] | reservations [all] | book now <hours> [lanes] | book <YYYY-MM-DDTHH:MM> <hours> [lanes] | cancel <id>",
+    getArgumentCompletions: (prefix) => {
+      const subs = ["status", "slots", "reservations", "book", "cancel"].filter((s) => s.startsWith(prefix));
+      return subs.length ? subs.map((s) => ({ value: s, label: s })) : null;
+    },
+    handler: async (args, ctx) => lanesCommand(args, ctx),
   });
 }
