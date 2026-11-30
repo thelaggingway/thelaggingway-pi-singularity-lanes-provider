@@ -32,7 +32,7 @@ Docs: https://app.singularityapi.tech/llms.txt and llms-full.txt (OpenAPI at `/a
 ## Releases
 
 - **CI:** `.github/workflows/ci.yml` runs `bun test` and `tsc` on pushes to main and on PRs.
-- **Publish:** `.github/workflows/publish.yml` is manual only (**Actions → Publish → Run workflow**, with `patch`, `minor`, `major` or `skip`). It publishes through npm trusted publishing (OIDC), with no `NPM_TOKEN`.
+- **Publish:** `.github/workflows/publish.yml` is manual only. A version counts as released when its `v<version>` git tag exists or npm lists it, because npm can take minutes to show a new version. It (**Actions → Publish → Run workflow**, with `patch`, `minor`, `major` or `skip`). It publishes through npm trusted publishing (OIDC), with no `NPM_TOKEN`.
 - **First release (done):** npm accepts a trusted publisher only for a package that already exists, so 0.1.0 was published by hand on 2026-11-30 with `npm login` and `npm publish --access public`. Every later version goes through the Publish workflow, with provenance.
 - **Trusted publisher setup**, on npmjs.com under package → Settings → Trusted Publisher:
   - GitHub Actions

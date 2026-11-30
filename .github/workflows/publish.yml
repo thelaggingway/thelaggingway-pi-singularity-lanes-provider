@@ -36,6 +36,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0 # tags decide whether package.json's version is already released
 
       # Do not set registry-url here: setup-node would write an empty
       # NODE_AUTH_TOKEN into .npmrc and that shadows OIDC trusted publishing.
@@ -54,6 +55,10 @@ jobs:
           bun test
           npx tsc --noEmit
 
+      # A version counts as released when its git tag exists (this workflow tags
+      # every release) or npm already lists it. The tag check matters because the
+      # registry can take minutes to show a new version, and trusting `npm view`
+      # alone made a second run try to republish the same version (409).
       - name: Bump version if needed
         env:
           BUMP: ${{ inputs.bump }}
@@ -63,16 +68,16 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
           CURRENT="$(node -p "require('./package.json').version")"
-          PUBLISHED="$(npm view pi-singularity-lanes-provider version 2>/dev/null || true)"
-          echo "package.json=$CURRENT npm=${PUBLISHED:-none} bump=$BUMP"
+          released=no
+          if git rev-parse -q --verify "refs/tags/v$CURRENT" >/dev/null; then released=yes; fi
+          if npm view "pi-singularity-lanes-provider@$CURRENT" version >/dev/null 2>&1; then released=yes; fi
+          echo "package.json=$CURRENT released=$released bump=$BUMP"
 
-          if [ "$BUMP" = "skip" ]; then
-            if [ "$CURRENT" = "$PUBLISHED" ]; then
-              echo "::error::$CURRENT is already on npm; choose a bump or bump package.json first"
-              exit 1
-            fi
-          elif [ "$CURRENT" != "$PUBLISHED" ]; then
-            echo "version already ahead of npm ($CURRENT vs ${PUBLISHED:-none}); not bumping"
+          if [ "$released" = "no" ]; then
+            echo "$CURRENT is not released yet; publishing it as is"
+          elif [ "$BUMP" = "skip" ]; then
+            echo "::error::$CURRENT is already released; choose a bump"
+            exit 1
           else
             npm version "$BUMP" -m "chore: release %s"
             git push origin "HEAD:${{ github.event.repository.default_branch }}" --follow-tags
