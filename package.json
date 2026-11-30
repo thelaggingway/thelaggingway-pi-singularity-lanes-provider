@@ -1,6 +1,6 @@
 {
   "name": "pi-singularity-lanes-provider",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Singularity Reserved Lanes provider extension for pi - booked-by-the-hour DeepSeek V4.1 Flash lanes on api.singularityapi.tech",
   "type": "module",
   "main": "index.ts",
