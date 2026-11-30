@@ -1,0 +1,44 @@
+{
+  "name": "pi-singularity-lanes-provider",
+  "version": "0.1.0",
+  "description": "Singularity Reserved Lanes provider extension for pi - booked-by-the-hour DeepSeek V4.1 Flash lanes on api.singularityapi.tech",
+  "type": "module",
+  "main": "index.ts",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "keywords": [
+    "pi",
+    "extension",
+    "provider",
+    "singularity",
+    "reserved-lanes",
+    "deepseek"
+  ],
+  "author": "WyrdWerk",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/thelaggingway/thelaggingway-pi-singularity-lanes-provider.git"
+  },
+  "files": [
+    "index.ts",
+    "models.json",
+    "LICENSE",
+    "README.md"
+  ],
+  "pi": {
+    "extensions": [
+      "./index.ts"
+    ]
+  },
+  "devDependencies": {
+    "@earendil-works/pi-coding-agent": "1.7.0",
+    "@types/node": "^24.0.0",
+    "typescript": "^5.8.0"
+  }
+}

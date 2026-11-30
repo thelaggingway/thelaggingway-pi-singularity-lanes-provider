@@ -1,0 +1,25 @@
+# AGENTS.md
+
+pi provider extension for Singularity Reserved Lanes (`https://api.singularityapi.tech/v1`, OpenAI-compatible, LiteLLM in front of Azure). Provider ID `singularity-lanes`, key `$SINGULARITY_LANES_API_KEY` (`sk-sing-...`). The pay-per-token gateway lives in the sibling repo `pi-singularity-provider`; keep the two separate, since they share no key, billing or model IDs.
+
+## Files
+
+| File | Purpose |
+|---|---|
+| `models.json` | Curated catalog, edited by hand. It is the source of truth for limits, input types, thinking levels and compat. |
+| `index.ts` | Registers the curated models, then on `session_start` adds models that `GET /v1/models` lists but `models.json` lacks. |
+| `tests/extension.test.ts` | Behavioural tests against a stubbed pi API and mocked fetch. |
+
+## What needs a booked hour
+
+- `GET /v1/models` works with a valid key at any time. It returns only IDs, plus `max_input_tokens` on some models; no prices, output limits or reasoning data.
+- Every inference request returns 403 `No active lane reservation` outside a booked hour, for any key, even an invalid one. A 403 therefore says nothing about whether a key is valid; check the key with `/v1/models` instead.
+- Probing thinking levels, tools, images or streaming needs a booked hour for that model. A booking covers only the models it names: a V4.1 booking returns 403 for `DeepSeek-V4-Flash-0731`.
+
+## Verified 2026-11-30 (V4.1 lane)
+
+`reasoning_effort` accepts only `none`, `high` and `max`; LiteLLM's 400 lists them. `xhigh` once returned 200 and then 400 on retry, so treat it as unsupported. The thinking map omits `off`, so pi sends no effort when thinking is off, which was verified to produce zero reasoning tokens. Intermittent `429 exceeded token rate limit` errors come from the Azure upstream; space out probe requests by about 5 seconds. Responses carry no receipt or `x-singularity-*` headers.
+
+## Checks
+
+`bun test` and `npx tsc --noEmit` must pass. For a live check during a booked hour, run: `pi --no-session -e ./index.ts --provider singularity-lanes --model deepseek-ai/DeepSeek-V4.1-Flash --thinking high -p "Is 391 prime?"`.
