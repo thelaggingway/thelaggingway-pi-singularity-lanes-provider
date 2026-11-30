@@ -85,3 +85,14 @@ jobs:
 
       - name: Publish to npm
         run: npm publish --access public
+
+      # Tag every published version, including one published as is without a
+      # bump, so later runs see it as released even before npm lists it.
+      - name: Tag the release
+        run: |
+          set -euo pipefail
+          V="$(node -p "require('./package.json').version")"
+          if ! git rev-parse -q --verify "refs/tags/v$V" >/dev/null; then
+            git tag "v$V"
+            git push origin "v$V"
+          fi
