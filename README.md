@@ -2,6 +2,12 @@
 
 A [pi](https://github.com/earendil-works/pi) provider extension for **Singularity Reserved Lanes** (`api.singularityapi.tech`): DeepSeek V4.1 Flash 1017 on a lane you book by the hour ($0.20 per lane-hour, two concurrent requests per lane).
 
+- **Chat:** run DeepSeek V4.1 Flash 1017 on your booked lane: 1M context, images, tools, reasoning at off/high/max.
+- **Booking:** `/lanes` checks open hours, then books (clock hours or start now) and cancels lanes, always asking first.
+- **Countdown:** pi's footer shows how long your current lane has left.
+
+[![npm](https://img.shields.io/npm/v/pi-singularity-lanes-provider)](https://www.npmjs.com/package/pi-singularity-lanes-provider)
+
 This is a different product from the pay-per-token SingularityAPI. That one is served by [`pi-singularity-provider`](https://github.com/thelaggingway/pi-singularity-provider). The two use different hosts, keys and credit balances, and neither key works on the other host.
 
 ## Setup
@@ -15,12 +21,16 @@ This is a different product from the pay-per-token SingularityAPI. That one is s
    ```json
    { "singularity-lanes": { "type": "api_key", "key": "sk-sing-..." } }
    ```
-3. Run pi with the extension:
+3. For `/lanes` and the footer countdown, also create an **agent token** (`sk-lane-…`) on the dashboard's API access page:
    ```bash
-   pi install npm:pi-singularity-lanes-provider   # once published
-   pi -e /path/to/pi-singularity-lanes-provider    # from a checkout
+   export SINGULARITY_LANE_AGENT_TOKEN=sk-lane-...
    ```
-4. Pick `singularity-lanes/deepseek-ai/DeepSeek-V4.1-Flash` with `/model`.
+4. Install the extension and start pi:
+   ```bash
+   pi install npm:pi-singularity-lanes-provider
+   # or, from a checkout: pi -e /path/to/pi-singularity-lanes-provider
+   ```
+5. Pick `singularity-lanes/deepseek-ai/DeepSeek-V4.1-Flash` with `/model`.
 
 Requests only succeed during an hour you have booked. Outside it the gateway answers `403 No active lane reservation for this key`, and pi shows that message.
 
