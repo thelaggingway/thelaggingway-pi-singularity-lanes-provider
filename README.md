@@ -28,7 +28,7 @@ Requests only succeed during an hour you have booked. Outside it the gateway ans
 
 | Model ID | Served as | Context | Input | Thinking levels |
 |---|---|---|---|---|
-| `deepseek-ai/DeepSeek-V4.1-Flash` | `DeepSeek-V4.1-Flash-1017` | 262K | text, image | off, high, max |
+| `deepseek-ai/DeepSeek-V4.1-Flash` | `DeepSeek-V4.1-Flash-1017` | 1M | text, image | off, high, max |
 | `deepseek-ai/DeepSeek-V4-Flash-0731` | needs its own booking | 262K | text | not verified |
 
 Cost shows as $0 because lanes bill per booked hour, not per token. On session start the extension reads `GET /v1/models`, which works without a booking, and adds any model the lane lists that `models.json` does not know. Because the list gives no output limit, such a model is registered text-only without reasoning, with guessed limits: 8k output, and 128k context unless the list states one. Curate its real values in `models.json` after testing it in a booked hour.
@@ -37,7 +37,7 @@ Cost shows as $0 because lanes bill per booked hour, not per token. On session s
 
 The lanes website's "what's supported" table disagrees with the live gateway in places. This extension follows what the gateway actually did:
 
-- **Context window:** the site says 262,144 tokens, while `GET /v1/models` lists 1,048,576. oh-my-pi's notes, taken from the dashboard's model guide, say 262,144 covers prompt plus completion, that the gateway lowers an oversized `max_tokens` itself, and that a prompt within about 1K tokens of the limit returns 400. The extension registers 262,144 context with 65,536 output, so the two fit together. The output figure is our choice; the guide states no separate output limit.
+- **Context window:** the lanes site and oh-my-pi's notes say 262,144 tokens, but on 2026-11-30 the lane served a 948,017-token prompt (and a 321,017-token one) without error. `GET /v1/models` and the booking API docs both say 1,048,576, so the extension registers 1M context for V4.1, with 65,536 output tokens (our choice; no output limit is documented).
 - **Reasoning levels:** the site lists `low`, `high`, `xhigh`, `max` and numbers 1–100, but the gateway rejected `low` and `xhigh` with 400.
 - **Reasoning field:** the site says reasoning text arrives in `reasoning`; it arrived in `reasoning_content`.
 
